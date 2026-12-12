@@ -4,6 +4,7 @@
 Usage (normally via the Makefile):
     python aoc.py day <N>          scaffold day_N and fetch input + examples
     python aoc.py fetch <N>        (re)fetch input + examples (run again after part 1 for part 2's example)
+    python aoc.py debug <N> <P>    run part P on the example and show all its output
     python aoc.py check <N> <P>    run part P on the example and compare to the gold file
     python aoc.py solve <N> <P>    run part P on the real input and print the answer
     python aoc.py submit <N> <P>   solve part P and submit the answer
@@ -170,6 +171,16 @@ def run(day: int, part: int, input_file: Path) -> tuple[str, float]:
     return (lines[-1].strip() if lines else ""), elapsed
 
 
+def debug(day: int, part: int) -> None:
+    """Run part P on its example and show everything it prints, unfiltered."""
+    d = day_dir(day)
+    sol, input_file = d / f"solution{part}.py", d / f"ex{part}.in"
+    if not sol.exists():
+        die(f"{sol.relative_to(ROOT)} not found (run `make day {day}`)")
+    with input_file.open() as stdin:
+        sys.exit(subprocess.run([sys.executable, str(sol)], stdin=stdin, cwd=d).returncode)
+
+
 def check(day: int, part: int) -> None:
     d = day_dir(day)
     gold_file = d / f"ex{part}.gold"
@@ -240,6 +251,8 @@ def main(argv: list[str]) -> None:
         scaffold(day)
     elif cmd == "fetch":
         fetch(day)
+    elif cmd == "debug":
+        debug(day, part)
     elif cmd == "check":
         check(day, part)
     elif cmd == "solve":

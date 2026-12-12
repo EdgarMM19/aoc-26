@@ -1,4 +1,4 @@
-.PHONY: day fetch check check2 solve solve2 submit submit2
+.PHONY: day fetch debug debug2 check check2 solve solve2 submit submit2
 
 DAY := $(word 2, $(MAKECMDGOALS))
 PY := uv run python aoc.py
@@ -9,6 +9,8 @@ PY := uv run python aoc.py
 
 day:      ; @$(PY) day $(DAY)
 fetch:    ; @$(PY) fetch $(DAY)
+debug:    ; @$(PY) debug $(DAY) 1
+debug2:   ; @$(PY) debug $(DAY) 2
 check:    ; @$(PY) check $(DAY) 1
 check2:   ; @$(PY) check $(DAY) 2
 solve:    ; @$(PY) solve $(DAY) 1

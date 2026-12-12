@@ -16,6 +16,7 @@ Solving this year's challenges in Python.
 | Command | What it does |
 | --- | --- |
 | `make day N` | Creates `day_N/` with `solution1.py` and `solution2.py`, downloads `input.in`, and guesses `ex1.in` / `ex1.gold` from the puzzle page |
+| `make debug N` / `make debug2 N` | Runs part 1 / 2 on `exP.in` and shows everything it prints (no comparison) |
 | `make check N` / `make check2 N` | Runs part 1 / 2 on `exP.in` and compares the last printed line with `exP.gold` |
 | `make solve N` / `make solve2 N` | Runs part 1 / 2 on `input.in` and prints the answer |
 | `make submit N` / `make submit2 N` | Solves and submits; after a correct part 1 it fetches part 2's example |
