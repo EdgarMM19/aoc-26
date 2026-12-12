@@ -1,0 +1,26 @@
+README.md
+  s_317edd7b48e1f0::t_1cdbb977fe33e7 19
+aoc.py
+  s_317edd7b48e1f0::t_3cf17e59559aff 174-183
+  s_317edd7b48e1f0::t_1089241f790e3a 254-255
+  s_317edd7b48e1f0::t_d2b82ce74dc263 7
+Makefile
+  s_317edd7b48e1f0::t_c0956ffa451695 1
+  s_317edd7b48e1f0::t_2fa1518d7ad82a 12-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cfb98ad2d4d68945a6fdf3d7bb3f5f1f5ae19672",
+  "prompts": {},
+  "sessions": {
+    "s_317edd7b48e1f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a45e9bb3-88c6-44fd-9f32-380ddb056c31",
+        "model": "unknown"
+      },
+      "human_author": "edgar_git <48213850+EdgarMM19@users.noreply.github.com>"
+    }
+  }
+}
