@@ -1,0 +1,24 @@
+aoc.py
+  s_317edd7b48e1f0::t_faeef74c7e10fd 211-216
+  s_317edd7b48e1f0::t_2e3e5c3c1b003f 144,222-233
+  s_317edd7b48e1f0::t_69d77cda1ca297 103-105,113-114,121-134,152-153,170-176,179-188,191,193-195,197-198,200-201,203,206,209,236
+  s_317edd7b48e1f0::t_be55978b803d76 7,34-35,43-47,135-143,145-151,157-164,168,177-178,189-190,192,196,199,202,208,210,217-221,234,239-240,312-313,323,326,328,330,334-335,339-340,345-348,350-353,356-357,366-367
+README.md
+  s_317edd7b48e1f0::t_d5cdb9a8db2489 19,41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3e17f75e311eb15d49cf505ba0fb0f5cd42301b4",
+  "prompts": {},
+  "sessions": {
+    "s_317edd7b48e1f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a45e9bb3-88c6-44fd-9f32-380ddb056c31",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "edgar_git <48213850+EdgarMM19@users.noreply.github.com>"
+    }
+  }
+}
