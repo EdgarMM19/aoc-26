@@ -4,7 +4,7 @@
 Usage (normally via the Makefile):
     python aoc.py day <N>          scaffold day_N and fetch input + examples
     python aoc.py fetch <N>        (re)fetch input + examples (run again after part 1 for part 2's example)
-    python aoc.py debug <N> <P>    run part P on the example and show all its output
+    python aoc.py debug <N> <P>    run part P on the examples and show all its output
     python aoc.py check <N> <P>    run part P on the example and compare to the gold file
     python aoc.py solve <N> <P>    run part P on the real input and print the answer
     python aoc.py submit <N> <P>   solve part P and submit the answer
@@ -31,18 +31,20 @@ ROOT = Path(__file__).resolve().parent
 BASE_URL = f"https://adventofcode.com/{YEAR}/day"
 USER_AGENT = os.environ.get("AOC_USER_AGENT", "aoc26-personal-tooling (python urllib)")
 
-TEMPLATE = '''import sys
+TEMPLATE = '''import re
+import sys
 
 
 def main(data: str):
-    # data = the whole input, without a trailing newline. With several examples in ex*.in
-    # (separated by a §§§ line), this file is run once per example. Debug prints are fine:
-    # only the last printed line counts as the answer.
     pass
 
 
 if __name__ == "__main__":
-    print(main(sys.stdin.read()))
+    # ex*.in can hold several examples separated by a line with only §§§: solve each one.
+    # Answers are printed at the end, one per line, so debug prints inside main() are fine.
+    examples = [e.strip("\\n") for e in re.split(r"^§§§$", sys.stdin.read(), flags=re.M) if e.strip()]
+    answers = [main(e) for e in examples]
+    print(*answers, sep="\\n")
 '''
 
 GREEN, RED, YELLOW, RESET = "\033[32m", "\033[31m", "\033[33m", "\033[0m"
@@ -98,6 +100,9 @@ _EXAMPLE_INTRO = re.compile(r"\bexamples?\b", re.I)
 # ("For example, you could make a rectangle..." is just an illustration).
 _MORE_EXAMPLES = re.compile(r"\b(another|larger|bigger|second|third|more|other|additional)\b.*\bexamples?\b", re.I)
 _NOT_NEW_EXAMPLE = re.compile(r"\b(before|again|above|same|previous|earlier|this example|that example)\b", re.I)
+_NUMBER_WORDS = {w: str(i) for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve".split())}
+_PRE = re.compile(r"<pre><code>(.*?)</code></pre>", re.S)
 
 
 def _text(fragment: str) -> str:
@@ -105,45 +110,134 @@ def _text(fragment: str) -> str:
 
 
 def _guess_answer(fragment: str) -> str | None:
-    """Last bolded single token in the fragment, preferring ones with a digit in them."""
+    """Last bolded single token in the fragment (outside code blocks), preferring ones with a digit."""
+    fragment = _PRE.sub("", fragment)
     tokens = [t.strip() for t in map(_text, re.findall(r"<em[^>]*>(.*?)</em>", fragment, re.S))]
     tokens = [t for t in tokens if t and " " not in t]
     with_digit = [t for t in tokens if re.search(r"\d", t)]
     return (with_digit or tokens or [None])[-1]
 
 
+def _stated_count(intro: str) -> tuple[str | None, bool]:
+    """Number an intro states about the block(s) after it, e.g. "These maps each contain two squares:".
+
+    Returns (number, is_bold)."""
+    bold = [t for t in map(_text, re.findall(r"<em[^>]*>(.*?)</em>", intro, re.S)) if re.fullmatch(r"-?\d+", t.strip())]
+    if bold:
+        return bold[-1].strip(), True
+    match = re.search(r"\b(contains?|has|have|gives?|produces?)\s+(?:only\s+|exactly\s+)?(-?\d+|"
+                      + "|".join(_NUMBER_WORDS) + r")\b", _text(intro), re.I)
+    return (_NUMBER_WORDS.get(match.group(2).lower(), match.group(2)), False) if match else (None, False)
+
+
+def _chars(blocks) -> set[str]:
+    return {c for m in blocks for c in _text(m.group(1)) if not c.isspace()}
+
+
+def _list_examples(article: str) -> list[tuple[str, str]]:
+    """Examples given as bullet points after "Here are a few more examples:", e.g.
+    "A robot with program <code>roygbv</code> would travel <code><em>11</em></code>."."""
+    found = []
+    for ul in re.finditer(r"<ul>(.*?)</ul>", article, re.S):
+        before = article[:ul.start()]
+        intro = _text(before[before.rfind("<p>"):]).strip()
+        if not _MORE_EXAMPLES.search(intro) or _NOT_NEW_EXAMPLE.search(intro):
+            continue
+        for li in re.findall(r"<li>(.*?)</li>", ul.group(1), re.S):
+            inputs = [c for c in re.findall(r"<code>(.*?)</code>", li, re.S) if "<em>" not in c]
+            answer = _guess_answer(li)
+            if inputs and answer:
+                found.append((_text(inputs[0]), answer))
+    return found
+
+
 def extract_examples(page: str) -> list[list[tuple[str, str | None]]]:
     """Best-effort guess of the examples of each part: a list of (input, answer) per part.
 
-    An example is a <pre><code> block whose introducing sentence mentions "example" (and isn't
-    "the example from before"); its answer is the last bolded value before the next example.
-    A part with no new example (usually part 2) reuses part 1's first example input.
+    Code blocks that touch each other form a group sharing one intro sentence. The first group
+    whose intro says "example" (and isn't "the example from before") is an example. Later groups
+    count when they say "another/larger example", or - on pages whose first example states its
+    answer up front ("each of these maps contains one square:") - when they state a count too.
+    In part 2+, a new example must only use characters seen in part 1's examples.
+    Also understood: an inline example right before a walkthrough ("suppose the program was
+    <code>obbvb</code>:") and bullet lists of examples. Answer: the count stated in the intro,
+    else the last bold value after the example. A part with no new example reuses part 1's.
     These are heuristics - always eyeball ex*.in / ex*.gold before trusting them.
     """
     parts = []
+    part1_chars: set[str] = set()
     for article in re.findall(r'<article class="day-desc">(.*?)</article>', page, re.S):
-        blocks = list(re.finditer(r"<pre><code>(.*?)</code></pre>", article, re.S))
-        starts = []
-        for m in blocks:
-            before = article[:m.start()]
-            paragraph = before[max(before.rfind("<p>"), before.rfind("</pre>")):]
-            sentence = re.split(r"[.!?]\s", _text(paragraph).strip())[-1]
-            pattern = _MORE_EXAMPLES if starts else _EXAMPLE_INTRO
-            if pattern.search(sentence) and not _NOT_NEW_EXAMPLE.search(sentence):
-                starts.append(m)
-        if not starts and blocks and not parts:  # part 1 with unusual wording: take the first block
-            starts = blocks[:1]
+        groups = []
+        for m in _PRE.finditer(article):
+            if groups and not article[groups[-1][-1].end():m.start()].strip():
+                groups[-1].append(m)
+            else:
+                groups.append([m])
+
+        selected = []  # (group, intro html, answer stated in intro or None)
+        counted_style = False
+        seen_chars: set[str] = set()
+        for group in groups:
+            before = article[:group[0].start()]
+            intro = before[max(before.rfind("<p>"), before.rfind("</pre>")):]
+            sentence = re.split(r"[.!?]\s", _text(intro).strip())[-1]
+            if _NOT_NEW_EXAMPLE.search(sentence):
+                continue
+            count, bold = _stated_count(intro)
+            if not selected:
+                ok = bool(_EXAMPLE_INTRO.search(sentence))
+                if ok and parts and part1_chars and not _chars(group) <= part1_chars:
+                    ok = False  # a walkthrough drawing, not a new input
+                use_count = count is not None and (bold or len(group) > 1)
+                counted_style = use_count
+            elif _MORE_EXAMPLES.search(sentence):
+                ok, use_count = True, count is not None and (bold or len(group) > 1)
+            else:
+                ok = counted_style and count is not None and _chars(group) <= seen_chars
+                use_count = True
+            if ok:
+                selected.append((group, intro, count if use_count else None))
+                seen_chars |= _chars(group)
+        if not selected and groups and not parts:  # part 1 with unusual wording: take the first block
+            selected = [([groups[0][0]], "", None)]
+
         # The last paragraph is the question for your real input ("connect the 1000 pairs..."),
         # so its numbers are never the example's answer.
-        body = article[:article.rfind("<p>")] if article.count("<p>") > 1 else article
+        body_end = article.rfind("<p>") if article.count("<p>") > 1 else len(article)
         examples = []
-        for i, m in enumerate(starts):
-            stop = starts[i + 1].start() if i + 1 < len(starts) else len(body)
-            examples.append((_text(m.group(1)).strip("\n"), _guess_answer(body[m.end():stop])))
+        for i, (group, intro, count) in enumerate(selected):
+            if count is None:
+                stop = article.rfind("<p>", 0, selected[i + 1][0][0].start()) if i + 1 < len(selected) else body_end
+                region = article[group[-1].end():max(stop, group[-1].end())]
+                for para in re.finditer(r"<p>(.*?)</p>", region, re.S):  # stop at "Here are more examples:"
+                    if _MORE_EXAMPLES.search(_text(para.group(1))):
+                        region = region[:para.start()]
+                        break
+                count = _guess_answer(region)
+            inline = re.search(r"<code>([^<]+)</code>\s*:\s*(?:</p>)?\s*$", intro)
+            if inline and i == 0 and len(group) == 1:  # "suppose the program was <code>obbvb</code>:"
+                examples.append((html.unescape(inline.group(1)), count))
+            else:
+                examples += [(_text(m.group(1)).strip("\n"), count) for m in group]
+        if not examples:  # inline example without a code block: "suppose the program was <code>rybryb</code>:"
+            for para in re.finditer(r"<p>(.*?)</p>", article[:body_end], re.S):
+                sentence = re.split(r"[.!?]\s", _text(para.group(1)).strip())[-1]
+                inline = re.search(r"<code>([^<]+)</code>\s*:\s*$", para.group(1))
+                if inline and _EXAMPLE_INTRO.search(sentence) and not _NOT_NEW_EXAMPLE.search(sentence):
+                    region = article[para.end():body_end]
+                    for later in re.finditer(r"<p>(.*?)</p>", region, re.S):
+                        if _MORE_EXAMPLES.search(_text(later.group(1))):
+                            region = region[:later.start()]
+                            break
+                    examples.append((html.unescape(inline.group(1)), _guess_answer(region)))
+                    break
+        examples += _list_examples(article[:body_end])
         if not examples and parts and parts[0]:
-            answer = _guess_answer(body)
+            answer = _guess_answer(article[:body_end])
             if answer and re.search(r"\d", answer):
                 examples = [(parts[0][0][0], answer)]
+        if not parts:
+            part1_chars = {c for e, _ in examples for c in e if not c.isspace()}
         parts.append(examples)
     return parts
 
@@ -215,8 +309,8 @@ def solution_path(day: int, part: int) -> Path:
     return sol
 
 
-def run(day: int, part: int, data: str, capture: bool = True) -> tuple[str, float]:
-    """Run a solution with `data` on stdin. Returns (last printed line, seconds)."""
+def run(day: int, part: int, data: str, capture: bool = True) -> tuple[list[str], float]:
+    """Run a solution with `data` on stdin. Returns (printed lines, seconds)."""
     sol = solution_path(day, part)
     start = time.perf_counter()
     proc = subprocess.run([sys.executable, str(sol)], input=data, text=True, cwd=sol.parent,
@@ -226,45 +320,41 @@ def run(day: int, part: int, data: str, capture: bool = True) -> tuple[str, floa
         if capture and proc.stdout:
             print(proc.stdout, end="")
         die(f"solution{part}.py exited with code {proc.returncode}")
-    lines = (proc.stdout or "").strip().splitlines()
-    return (lines[-1].strip() if lines else ""), elapsed
+    return [line.strip() for line in (proc.stdout or "").strip().splitlines()], elapsed
 
 
-def load_examples(day: int, part: int) -> list[str]:
+def read_examples(day: int, part: int) -> str:
     path = day_dir(day) / f"ex{part}.in"
-    examples = split_examples(path.read_text()) if path.exists() else []
-    if not examples:
+    if not path.exists() or not split_examples(path.read_text()):
         die(f"{path.relative_to(ROOT)} is empty")
-    return examples
+    return path.read_text().strip("\n")
 
 
 def debug(day: int, part: int) -> None:
-    """Run part P on each example and show everything it prints, unfiltered."""
-    examples = load_examples(day, part)
-    for i, example in enumerate(examples, start=1):
-        if len(examples) > 1:
-            print(f"{YELLOW}── example {i}/{len(examples)} ──{RESET}", flush=True)
-        run(day, part, example, capture=False)
+    """Run part P on ex{P}.in (all its examples) and show everything it prints, unfiltered."""
+    run(day, part, read_examples(day, part), capture=False)
 
 
 def check(day: int, part: int) -> None:
-    examples = load_examples(day, part)
+    data = read_examples(day, part)
+    n = len(split_examples(data))
     gold_file = day_dir(day) / f"ex{part}.gold"
     golds = [g.strip() for g in gold_file.read_text().splitlines() if g.strip()] if gold_file.exists() else []
     if not golds:
         die(f"{gold_file.relative_to(ROOT)} is empty - fill in the expected example answer(s)")
-    if len(golds) != len(examples):
-        die(f"{len(examples)} examples in ex{part}.in but {len(golds)} answers in ex{part}.gold "
-            "(one answer per line)")
+    if len(golds) != n:
+        die(f"{n} examples in ex{part}.in but {len(golds)} answers in ex{part}.gold (one answer per line)")
+    lines, elapsed = run(day, part, data)
+    got = lines[-n:] if len(lines) >= n else [""] * (n - len(lines)) + lines
     failed = 0
-    for i, (example, gold) in enumerate(zip(examples, golds), start=1):
-        got, elapsed = run(day, part, example)
-        label = f"Part {part} example {i}/{len(examples)}" if len(examples) > 1 else f"Part {part} example"
-        if got == gold:
-            print(f"{GREEN}✓ {label} OK: {got}{RESET}  ({elapsed:.3f}s)")
+    for i, (answer, gold) in enumerate(zip(got, golds), start=1):
+        label = f"Part {part} example {i}/{n}" if n > 1 else f"Part {part} example"
+        if answer == gold:
+            print(f"{GREEN}✓ {label} OK: {answer}{RESET}")
         else:
             failed += 1
-            print(f"{RED}✗ {label}: expected {gold!r}, got {got!r}{RESET}")
+            print(f"{RED}✗ {label}: expected {gold!r}, got {answer!r}{RESET}")
+    print(f"  ({elapsed:.3f}s)")
     if failed:
         sys.exit(1)
 
@@ -273,7 +363,8 @@ def solve(day: int, part: int) -> str:
     inp = day_dir(day) / "input.in"
     if not inp.exists() or not inp.read_text().strip():
         die(f"{inp.relative_to(ROOT)} is empty (run `make fetch {day}`)")
-    answer, elapsed = run(day, part, inp.read_text())
+    lines, elapsed = run(day, part, inp.read_text())
+    answer = lines[-1] if lines else ""
     (day_dir(day) / f"{part}.out").write_text(answer)
     print(f"Part {part}: {answer}  ({elapsed:.3f}s)")
     return answer
