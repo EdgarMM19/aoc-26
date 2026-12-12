@@ -323,7 +323,10 @@ def copy_part1_to_part2(day: int) -> None:
     """Start part 2 from part 1's code, unless part 2 already has real work in it."""
     d = day_dir(day)
     sol2 = d / "solution2.py"
-    if sol2.exists() and sol2.read_text().strip() not in ("", TEMPLATE.strip()):
+    def code(text: str) -> str:  # ignore comments/blank lines so older templates still count as untouched
+        return "\n".join(l for l in text.splitlines() if l.strip() and not l.strip().startswith("#"))
+
+    if sol2.exists() and code(sol2.read_text()) not in ("", code(TEMPLATE)):
         print(f"  {YELLOW}solution2.py already edited - not overwriting it with part 1{RESET}")
         return
     sol2.write_text((d / "solution1.py").read_text())
