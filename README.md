@@ -19,7 +19,7 @@ Solving this year's challenges in Python.
 | `make debug N` / `make debug2 N` | Runs part 1 / 2 on `exP.in` and shows everything it prints (no comparison) |
 | `make check N` / `make check2 N` | Runs part 1 / 2 on `exP.in` and compares the last printed line with `exP.gold` |
 | `make solve N` / `make solve2 N` | Runs part 1 / 2 on `input.in` and prints the answer |
-| `make submit N` / `make submit2 N` | Solves and submits; after a correct part 1 it fetches part 2's example |
+| `make submit N` / `make submit2 N` | Solves and submits. After a correct part 1 it copies `solution1.py` to `solution2.py` (only if part 2 is still the empty template) and fetches part 2's example |
 | `make fetch N` | Re-downloads the input and fills any empty example files |
 
 Solutions read the input from stdin and print the answer. Only the last printed line counts, so debug prints before it are fine.

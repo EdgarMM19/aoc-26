@@ -236,8 +236,20 @@ def submit(day: int, part: int) -> None:
         log.setdefault(str(part), {})[answer] = verdict
         log_file.write_text(json.dumps(log, indent=2) + "\n")
     if verdict == "correct" and part == 1:
+        copy_part1_to_part2(day)
         print("Fetching part 2 example...")
         fetch(day)
+
+
+def copy_part1_to_part2(day: int) -> None:
+    """Start part 2 from part 1's code, unless part 2 already has real work in it."""
+    d = day_dir(day)
+    sol2 = d / "solution2.py"
+    if sol2.exists() and sol2.read_text().strip() not in ("", TEMPLATE.strip()):
+        print(f"  {YELLOW}solution2.py already edited - not overwriting it with part 1{RESET}")
+        return
+    sol2.write_text((d / "solution1.py").read_text())
+    print("  copied solution1.py -> solution2.py")
 
 
 # ---------------------------------------------------------------- main
