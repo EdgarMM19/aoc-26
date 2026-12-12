@@ -1,0 +1,7 @@
+# AoC asks not to publish inputs or puzzle text
+*.in
+puzzle.html
+.session
+.venv/
+__pycache__/
+.DS_Store
