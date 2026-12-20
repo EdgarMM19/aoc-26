@@ -5,6 +5,7 @@ Usage (normally via the Makefile):
     python aoc.py day <N>          scaffold day_N and fetch input + examples
     python aoc.py fetch <N>        (re)fetch input + examples (run again after part 1 for part 2's example)
     python aoc.py debug <N> <P>    run part P on the examples and show all its output
+    python aoc.py measure <N> <P>  like debug, then show how much time each function took
     python aoc.py check <N> <P>    run part P on the example and compare to the gold file
     python aoc.py solve <N> <P>    run part P on the real input and print the answer
     python aoc.py submit <N> <P>   solve part P and submit the answer
@@ -17,9 +18,11 @@ from __future__ import annotations
 import html
 import json
 import os
+import pstats
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -335,6 +338,40 @@ def debug(day: int, part: int) -> None:
     run(day, part, read_examples(day, part), capture=False)
 
 
+def measure(day: int, part: int, top: int = 20) -> None:
+    """Like debug, but under cProfile; then show how much time went into each solution function."""
+    sol = solution_path(day, part)
+    with tempfile.TemporaryDirectory() as tmp:
+        profile = Path(tmp) / "profile"
+        start = time.perf_counter()
+        proc = subprocess.run([sys.executable, "-m", "cProfile", "-o", str(profile), str(sol)],
+                              input=read_examples(day, part), text=True, cwd=sol.parent)
+        elapsed = time.perf_counter() - start
+        if proc.returncode != 0 or not profile.exists():
+            die(f"solution{part}.py exited with code {proc.returncode}")
+        stats = pstats.Stats(str(profile))
+
+    # stats.stats: (file, line, function) -> (primitive calls, calls, own time, total time, callers)
+    rows = [(own, total, calls, f"{name} (line {line})")
+            for (file, line, name), (_, calls, own, total, _) in stats.stats.items()
+            if Path(file).resolve() == sol.resolve()]
+    rows.sort(reverse=True)
+    grand_total = stats.total_tt or 1e-9
+    other = grand_total - sum(own for own, *_ in rows)
+
+    print(f"\n── time per function in solution{part}.py "
+          f"({elapsed:.2f}s wall, profiler makes it a few times slower) ──")
+    print("  own: time in the function's own lines; total: including everything it calls\n")
+    print(f"  {'own s':>8} {'own %':>6} {'total s':>8} {'calls':>10}  function")
+    for own, total, calls, label in rows[:top]:
+        print(f"  {own:8.3f} {100 * own / grand_total:5.1f}% {total:8.3f} {calls:10}  {label}")
+    if len(rows) > top:
+        rest = sum(own for own, *_ in rows[top:])
+        print(f"  {rest:8.3f} {100 * rest / grand_total:5.1f}% {'':8} {'':10}  ({len(rows) - top} more functions)")
+    print(f"  {other:8.3f} {100 * other / grand_total:5.1f}% {'':8} {'':10}  "
+          "builtins, stdlib and generated code (dataclass/Enum methods...)")
+
+
 def check(day: int, part: int) -> None:
     data = read_examples(day, part)
     n = len(split_examples(data))
@@ -437,6 +474,8 @@ def main(argv: list[str]) -> None:
         fetch(day)
     elif cmd == "debug":
         debug(day, part)
+    elif cmd == "measure":
+        measure(day, part)
     elif cmd == "check":
         check(day, part)
     elif cmd == "solve":
